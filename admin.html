@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>Admin — On Ice</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="flakes"></div>
+<div id="nav-slot"></div>
+<div id="main" style="position:relative;z-index:1"></div>
+<div id="footer-slot"></div>
+
+<script src="shared.js"></script>
+<script>
+var section = 'dash';
+var editPost = null, editTech = null, editPage = null;
+var loginErr = '';
+var ORDERED = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+
+function parseURL() {
+  var p = new URLSearchParams(window.location.search);
+  if (p.get('edit')) { section = 'editPost'; var pid = p.get('edit'); var d = getData(); for (var i = 0; i < d.posts.length; i++) { if (d.posts[i].id === pid) { editPost = JSON.parse(JSON.stringify(d.posts[i])); break; } } }
+  if (p.get('editpage')) { section = 'editPage'; var pid2 = p.get('editpage'); var d2 = getData(); for (var j = 0; j < d2.customPages.length; j++) { if (d2.customPages[j].id === pid2) { editPage = JSON.parse(JSON.stringify(d2.customPages[j])); break; } } }
+  if (p.get('sec')) section = p.get('sec');
+}
+
+function render() {
+  if (!isAdmin()) { renderLogin(); return; }
+  document.getElementById('nav-slot').innerHTML = buildNav('admin');
+  document.getElementById('footer-slot').innerHTML = buildFooter();
+  bindGlobalNav(function() {});
+  switch (section) {
+    case 'dash':     renderDash(); break;
+    case 'posts':    renderPosts(); break;
+    case 'editPost': renderEditPost(); break;
+    case 'tech':     renderTechs(); break;
+    case 'editTech': renderEditTech(); break;
+    case 'schedule': renderSchedule(); break;
+    case 'pages':    renderPages(); break;
+    case 'editPage': renderEditPage(); break;
+    case 'members':  renderMembers(); break;
+    case 'settings': renderSettings(); break;
+    default:         renderDash();
+  }
+}
+
+function renderLogin() {
+  document.getElementById('nav-slot').innerHTML = '';
+  document.getElementById('footer-slot').innerHTML = '';
+  document.getElementById('main').innerHTML =
+    '<div class="admin-login"><div class="admin-login-card">' +
+    '<div class="admin-login-top"><div class="admin-login-icon">⛸</div><div class="admin-login-title">Admin Dashboard</div><div class="admin-login-sub">On Ice · Coach Access</div></div>' +
+    '<div class="admin-login-body">' +
+    (loginErr ? '<div class="login-err">' + esc(loginErr) + '</div>' : '') +
+    '<div class="fg"><label class="fl">Username</label><input class="fi" id="au" placeholder="Username" autocomplete="username"></div>' +
+    '<div class="fg"><label class="fl">Password</label><input class="fi" id="ap" type="password" placeholder="Password" autocomplete="current-password"></div>' +
+    '<button class="btn btn-gold btn-full" id="aBtn" style="margin-top:.5rem">Access Dashboard →</button>' +
+    '<div style="text-align:center;margin-top:1rem"><a href="index.html" style="font-size:.78rem;color:var(--muted);text-decoration:none">← Back to Blog</a></div>' +
+    '</div></div></div>';
+  document.getElementById('aBtn').addEventListener('click', function() {
+    var u = document.getElementById('au').value.trim(), p = document.getElementById('ap').value;
+    if (u === AU && p === AP) { _sess = { role: 'admin', username: 'Admin' }; saveSess(_sess); loginErr = ''; section = 'dash'; render(); showToast('Welcome back, Coach! ⛸'); }
+    else { loginErr = 'Incorrect credentials.'; render(); }
+  });
+  document.getElementById('ap').addEventListener('keydown', function(e) { if (e.key === 'Enter') document.getElementById('aBtn').click(); });
+}
+
+function sb() {
+  var links = [
+    { id: 'dash',     icon: '📊', label: 'Overview' },
+    { id: 'posts',    icon: '📝', label: 'Blog Posts' },
+    { id: 'tech',     icon: '🎯', label: 'Techniques' },
+    { id: 'schedule', icon: '📅', label: 'Schedule' },
+    { id: 'pages',    icon: '📄', label: 'Custom Pages' },
+    { id: 'members',  icon: '👥', label: 'Members' },
+    { id: 'settings', icon: '⚙',  label: 'Settings' }
+  ];
+  var lh = '';
+  for (var i = 0; i < links.length; i++) {
+    lh += '<button class="nb' + (section === links[i].id ? ' active' : '') + '" data-sec="' + links[i].id + '" style="display:block;width:100%;text-align:left;padding:.5rem .75rem;margin-bottom:.1rem">' + links[i].icon + ' ' + links[i].label + '</button>';
+  }
+  return '<div style="display:flex;gap:0;min-height:calc(100vh - 62px)">' +
+    '<div style="width:200px;flex-shrink:0;background:rgba(11,31,56,.6);border-right:1px solid var(--border);padding:1.25rem 1rem;backdrop-filter:blur(10px)">' +
+    '<div style="font-family:\'Cormorant Garamond\',serif;font-size:1.15rem;font-weight:600;color:var(--gold);margin-bottom:1.25rem;padding-bottom:.75rem;border-bottom:1px solid var(--border)">⛸ Dashboard</div>' +
+    lh +
+    '<a href="index.html" class="nb" style="display:block;margin-top:1rem;padding:.5rem .75rem">← View Blog</a>' +
+    '<button class="btn btn-ghost" id="adminOut" style="width:100%;margin-top:.5rem;font-size:.7rem;border-color:rgba(180,80,80,.25);color:rgba(240,128,128,.75)">Logout</button>' +
+    '</div><div style="flex:1;overflow:auto">';
+}
+function esb() { return '</div></div>'; }
+
+function bindSB() {
+  document.querySelectorAll('[data-sec]').forEach(function(el) {
+    el.addEventListener('click', function() {
+      var s = el.dataset.sec;
+      if (s === 'editPost') editPost = null;
+      if (s === 'editTech') editTech = null;
+      if (s === 'editPage') editPage = null;
+      section = s; render();
+    });
+  });
+  var ao = document.getElementById('adminOut');
+  if (ao) ao.addEventListener('click', function() { clearSess(); _sess = null; window.location.href = 'index.html'; });
+  bindToolbar();
+}
+
+function statBox(n, l, c) { return '<div class="stat-box"><div class="stat-n" style="color:' + (c || 'var(--white)') + '">' + n + '</div><div class="stat-l">' + l + '</div></div>'; }
+
+function renderDash() {
+  var d = getData();
+  var rows = '';
+  var rev = d.posts.slice().reverse().slice(0, 5);
+  for (var i = 0; i < rev.length; i++) {
+    var p = rev[i];
+    rows += '<div class="item-row"><div class="item-info"><div class="item-name">' + esc(p.title) + (p.pinned ? ' <span class="ibadge ib-cp" style="font-size:.5rem">Pinned</span>' : '') + '</div><div class="item-sub">' + fmtD(p.date) + '</div></div><span class="ibadge ib-po">Post</span><div class="item-actions"><button class="ib" data-ep="' + p.id + '">✎</button><a href="post.html?id=' + p.id + '" class="ib" target="_blank">View</a><button class="ib del" data-dp="' + p.id + '">✕</button></div></div>';
+  }
+  document.getElementById('main').innerHTML = sb() +
+    '<div class="manage-wrap"><h2>Overview</h2>' +
+    '<div class="stat-row">' + statBox(d.posts.length,'Blog Posts','var(--blade)') + statBox((d.techniques||[]).length,'Techniques','var(--teal)') + statBox(d.customPages.length,'Custom Pages','var(--gold)') + statBox(d.users.length,'Members','var(--rose)') + '</div>' +
+    '<div class="sec-head"><h3 class="sec-title" style="font-size:1.2rem">Recent Posts</h3><button class="btn btn-glow" data-sec="editPost" style="font-size:.75rem">+ New Post</button></div>' +
+    '<div class="items-list">' + (rows || '<p style="color:var(--muted);font-size:.84rem">No posts yet.</p>') + '</div></div>' + esb();
+  bindSB(); bindItemEvents();
+}
+
+function renderPosts() {
+  var d = getData(); var html = '';
+  var rev = d.posts.slice().reverse();
+  for (var i = 0; i < rev.length; i++) {
+    var p = rev[i];
+    html += '<div class="item-row"><div class="item-info"><div class="item-name">' + esc(p.title) + (p.pinned ? ' <span class="ibadge ib-cp" style="font-size:.5rem">Pinned</span>' : '') + '</div><div class="item-sub">' + fmtD(p.date) + '</div></div><span class="ibadge ib-po">Post</span><div class="item-actions"><button class="ib" data-ep="' + p.id + '">✎</button><a href="post.html?id=' + p.id + '" class="ib" target="_blank">View</a><button class="ib del" data-dp="' + p.id + '">✕</button></div></div>';
+  }
+  document.getElementById('main').innerHTML = sb() +
+    '<div class="manage-wrap"><div class="sec-head"><h2>Blog Posts</h2><button class="btn btn-glow" data-sec="editPost" style="font-size:.75rem">+ New Post</button></div><div class="items-list">' + (html || '<p style="color:var(--muted);font-size:.84rem">No posts yet.</p>') + '</div></div>' + esb();
+  bindSB(); bindItemEvents();
+}
+
+function renderEditPost() {
+  var p = editPost;
+  if (!p) { p = editPost = { id: gid(), title: '', author: 'The Coach', date: new Date().toISOString().slice(0, 10), pinned: false, readTime: 4, excerpt: '', body: '' }; }
+  var d = getData(); var isNew = true;
+  for (var i = 0; i < d.posts.length; i++) { if (d.posts[i].id === p.id) { isNew = false; break; } }
+  document.getElementById('main').innerHTML = sb() +
+    '<div class="editor-wrap"><div class="editor-head"><h2>' + (isNew ? 'New Post' : 'Edit Post') + '</h2><button class="btn btn-ghost" data-sec="posts">← Back</button></div>' +
+    '<div class="fg"><label class="fl">Title *</label><input class="fi" id="pt-title" value="' + esc(p.title) + '" placeholder="Post title…"></div>' +
+    '<div class="grid3"><div class="fg"><label class="fl">Author</label><input class="fi" id="pt-auth" value="' + esc(p.author || 'The Coach') + '"></div><div class="fg"><label class="fl">Date</label><input class="fi" type="date" id="pt-date" value="' + p.date + '"></div><div class="fg"><label class="fl">Min Read</label><input class="fi" type="number" id="pt-rt" value="' + (p.readTime || 4) + '" min="1" max="99"></div></div>' +
+    '<div class="fg"><label class="fl">Excerpt</label><textarea class="fi ft" id="pt-exc" rows="2" placeholder="Short summary…">' + esc(p.excerpt || '') + '</textarea></div>' +
+    '<div class="fg" style="display:flex;align-items:center;gap:.75rem"><input type="checkbox" id="pt-pin" ' + (p.pinned ? 'checked' : '') + ' style="accent-color:var(--gold);width:15px;height:15px"><label for="pt-pin" style="font-size:.83rem;color:var(--soft);cursor:pointer">Pin as featured post on homepage</label></div>' +
+    '<div class="fg"><label class="fl">Content</label><div class="rich-wrap">' + richToolbar() + '<div class="rich-ed" id="pt-body" contenteditable="true" data-ph="Write your post here…">' + p.body + '</div></div></div>' +
+    '<div style="display:flex;gap:.75rem;margin-top:1.5rem"><button class="btn btn-glow" id="savePostBtn">' + (isNew ? '✓ Publish Post' : '✓ Save Changes') + '</button><button class="btn btn-ghost" data-sec="posts">Cancel</button></div>' +
+    '</div>' + esb();
+  bindSB();
+  document.getElementById('savePostBtn').addEventListener('click', function() {
+    var t = document.getElementById('pt-title'); if (!t || !t.value.trim()) { showToast('Title required.', 'error'); return; }
+    var d2 = getData(); editPost.title = t.value.trim(); editPost.author = document.getElementById('pt-auth').value.trim();
+    editPost.date = document.getElementById('pt-date').value; editPost.readTime = parseInt(document.getElementById('pt-rt').value) || 4;
+    editPost.excerpt = document.getElementById('pt-exc').value.trim();
+    var be = document.getElementById('pt-body'); editPost.body = be ? be.innerHTML : '';
+    var pin = document.getElementById('pt-pin'); editPost.pinned = pin ? pin.checked : false;
+    if (!editPost.comments) editPost.comments = [];
+    var idx = -1; for (var i = 0; i < d2.posts.length; i++) { if (d2.posts[i].id === editPost.id) { idx = i; break; } }
+    if (idx >= 0) d2.posts[idx] = editPost; else d2.posts.push(editPost);
+    saveData(d2); _data = d2; showToast('Post saved! ❄'); section = 'posts'; editPost = null; render();
+  });
+}
+
+function renderTechs() {
+  var d = getData(); var techs = d.techniques || []; var html = '';
+  for (var i = 0; i < techs.length; i++) {
+    var t = techs[i];
+    html += '<div class="item-row"><div class="item-info"><div class="item-name">' + (t.icon || '⛸') + ' ' + esc(t.title) + '</div><div class="item-sub">' + esc((t.excerpt || '').slice(0, 60)) + '…</div></div><span class="ibadge ib-tc">Technique</span><div class="item-actions"><button class="ib" data-et="' + t.id + '">✎</button><button class="ib del" data-dt="' + t.id + '">✕</button></div></div>';
+  }
+  document.getElementById('main').innerHTML = sb() +
+    '<div class="manage-wrap"><div class="sec-head"><h2>Techniques</h2><button class="btn btn-teal" data-sec="editTech" style="font-size:.75rem">+ New Technique</button></div><div class="items-list">' + (html || '<p style="color:var(--muted);font-size:.84rem">No techniques yet.</p>') + '</div></div>' + esb();
+  bindSB(); bindItemEvents();
+}
+
+function renderEditTech() {
+  var t = editTech;
+  if (!t) { t = editTech = { id: gid(), title: '', icon: '⛸', excerpt: '', body: '' }; }
+  var d = getData(); var isNew = true;
+  for (var i = 0; i < (d.techniques || []).length; i++) { if (d.techniques[i].id === t.id) { isNew = false; break; } }
+  document.getElementById('main').innerHTML = sb() +
+    '<div class="editor-wrap"><div class="editor-head"><h2>' + (isNew ? 'New Technique' : 'Edit Technique') + '</h2><button class="btn btn-ghost" data-sec="tech">← Back</button></div>' +
+    '<div class="grid2"><div class="fg"><label class="fl">Title *</label><input class="fi" id="tt-title" value="' + esc(t.title) + '" placeholder="Technique name…"></div><div class="fg"><label class="fl">Icon (emoji)</label><input class="fi" id="tt-icon" value="' + esc(t.icon || '⛸') + '" placeholder="⛸" style="font-size:1.2rem"></div></div>' +
+    '<div class="fg"><label class="fl">Short Description</label><textarea class="fi ft" id="tt-exc" rows="2" placeholder="One-line summary shown on the card…">' + esc(t.excerpt || '') + '</textarea></div>' +
+    '<div class="fg"><label class="fl">Full Content</label><div class="rich-wrap">' + richToolbar() + '<div class="rich-ed" id="tt-body" contenteditable="true" data-ph="Full technique breakdown…">' + (t.body || '') + '</div></div></div>' +
+    '<div style="display:flex;gap:.75rem;margin-top:1.5rem"><button class="btn btn-teal" id="saveTechBtn">' + (isNew ? '✓ Add Technique' : '✓ Save Changes') + '</button><button class="btn btn-ghost" data-sec="tech">Cancel</button></div>' +
+    '</div>' + esb();
+  bindSB();
+  document.getElementById('saveTechBtn').addEventListener('click', function() {
+    var tl = document.getElementById('tt-title'); if (!tl || !tl.value.trim()) { showToast('Title required.', 'error'); return; }
+    var d2 = getData(); if (!d2.techniques) d2.techniques = [];
+    editTech.title = tl.value.trim(); editTech.icon = document.getElementById('tt-icon').value.trim() || '⛸';
+    editTech.excerpt = document.getElementById('tt-exc').value.trim();
+    var be = document.getElementById('tt-body'); editTech.body = be ? be.innerHTML : '';
+    var idx = -1; for (var i = 0; i < d2.techniques.length; i++) { if (d2.techniques[i].id === editTech.id) { idx = i; break; } }
+    if (idx >= 0) d2.techniques[idx] = editTech; else d2.techniques.push(editTech);
+    saveData(d2); _data = d2; showToast('Technique saved! ❄'); section = 'tech'; editTech = null; render();
+  });
+}
+
+function renderSchedule() {
+  var d = getData(); var schedMap = {};
+  for (var i = 0; i < (d.schedule || []).length; i++) schedMap[d.schedule[i].day] = d.schedule[i].entries || [];
+  var html = '';
+  for (var j = 0; j < ORDERED.length; j++) {
+    var day = ORDERED[j]; var entries = schedMap[day] || [];
+    var eRows = '';
+    for (var k = 0; k < entries.length; k++) {
+      var e = entries[k];
+      eRows += '<div class="sched-entry-row"><span class="sched-entry-time">' + esc(e.time) + '</span><span style="flex:1">' + esc(e.activity) + (e.notes ? ' <em style="color:var(--muted);font-size:.8rem">— ' + esc(e.notes) + '</em>' : '') + '</span><button class="ib del" style="flex-shrink:0" data-del-entry="' + j + '" data-ei="' + k + '">✕</button></div>';
+    }
+    html += '<div class="sched-day-block"><div class="sched-day-title">' + day + '</div>' +
+      (eRows || '<p style="color:var(--muted);font-size:.8rem;font-style:italic">No sessions — click Add to add one</p>') +
+      '<div class="sched-add-row">' +
+      '<input class="fi" id="nt-' + j + '" placeholder="Time e.g. 5:00 PM" style="width:120px;flex:none"><input class="fi" id="na-' + j + '" placeholder="Activity" style="flex:1"><input class="fi" id="nn-' + j + '" placeholder="Notes (optional)" style="flex:1">' +
+      '<button class="btn btn-teal" data-add-entry="' + j + '" style="font-size:.73rem;padding:.38rem .7rem">+ Add</button>' +
+      '</div></div>';
+  }
+  document.getElementById('main').innerHTML = sb() +
+    '<div class="manage-wrap"><h2>Weekly Schedule</h2><p style="color:var(--muted);font-size:.85rem;margin-bottom:1.5rem">Changes are saved immediately and visible on the Schedule page.</p>' + html + '</div>' + esb();
+  bindSB(); bindScheduleEvents();
+}
+
+function bindScheduleEvents() {
+  document.querySelectorAll('[data-add-entry]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var j = parseInt(btn.dataset.addEntry); var day = ORDERED[j];
+      var time = document.getElementById('nt-' + j).value.trim();
+      var act = document.getElementById('na-' + j).value.trim();
+      var notes = document.getElementById('nn-' + j).value.trim();
+      if (!time || !act) { showToast('Time and activity are required.', 'error'); return; }
+      var d = getData(); if (!d.schedule) d.schedule = [];
+      var dayEntry = null; for (var i = 0; i < d.schedule.length; i++) { if (d.schedule[i].day === day) { dayEntry = d.schedule[i]; break; } }
+      if (!dayEntry) { dayEntry = { day: day, entries: [] }; d.schedule.push(dayEntry); }
+      dayEntry.entries.push({ time: time, activity: act, notes: notes });
+      saveData(d); _data = d; showToast(day + ' updated! ❄'); renderSchedule();
+    });
+  });
+  document.querySelectorAll('[data-del-entry]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var j = parseInt(btn.dataset.delEntry); var ei = parseInt(btn.dataset.ei); var day = ORDERED[j];
+      var d = getData();
+      for (var i = 0; i < (d.schedule || []).length; i++) { if (d.schedule[i].day === day) { d.schedule[i].entries.splice(ei, 1); break; } }
+      saveData(d); _data = d; showToast('Entry removed.'); renderSchedule();
+    });
+  });
+}
+
+function renderPages() {
+  var d = getData(); var html = '';
+  for (var i = 0; i < d.customPages.length; i++) {
+    var cp = d.customPages[i];
+    html += '<div class="item-row"><div class="item-info"><div class="item-name">' + esc(cp.name) + '</div><div class="item-sub">/' + cp.slug + '</div></div><span class="ibadge ib-cp">Page</span><div class="item-actions"><button class="ib" data-ecp="' + cp.id + '">✎</button><a href="page.html?id=' + cp.id + '" class="ib" target="_blank">View</a><button class="ib del" data-dcp="' + cp.id + '">✕</button></div></div>';
+  }
+  document.getElementById('main').innerHTML = sb() +
+    '<div class="manage-wrap"><div class="sec-head"><h2>Custom Pages</h2><button class="btn btn-ice" data-sec="editPage" style="font-size:.75rem">+ Add Page</button></div>' +
+    '<div class="items-list"><div class="item-row"><div class="item-info"><div class="item-name">Home</div><div class="item-sub">/</div></div><span class="ibadge ib-bi">Built-in</span></div>' +
+    '<div class="item-row"><div class="item-info"><div class="item-name">Techniques</div><div class="item-sub">/techniques.html</div></div><span class="ibadge ib-tc">Built-in</span></div>' +
+    '<div class="item-row"><div class="item-info"><div class="item-name">Schedule</div><div class="item-sub">/schedule.html</div></div><span class="ibadge ib-po">Built-in</span></div>' +
+    (html || '<p style="color:var(--muted);font-size:.84rem;margin-top:.5rem">No custom pages yet.</p>') + '</div></div>' + esb();
+  bindSB(); bindItemEvents();
+}
+
+function renderEditPage() {
+  var p = editPage;
+  if (!p) { p = editPage = { id: gid(), name: '', slug: '', body: '' }; }
+  document.getElementById('main').innerHTML = sb() +
+    '<div class="editor-wrap"><div class="editor-head"><h2>' + (p.name ? 'Edit: ' + esc(p.name) : 'New Page') + '</h2><button class="btn btn-ghost" data-sec="pages">← Back</button></div>' +
+    '<div class="fg"><label class="fl">Page Name *</label><input class="fi" id="cp-name" value="' + esc(p.name) + '" placeholder="e.g. About, Gallery, FAQ"></div>' +
+    '<div class="fg"><label class="fl">Content</label><div class="rich-wrap">' + richToolbar() + '<div class="rich-ed" id="cp-body" contenteditable="true" data-ph="Page content…">' + p.body + '</div></div></div>' +
+    '<div style="display:flex;gap:.75rem;margin-top:1.5rem"><button class="btn btn-glow" id="savePageBtn">✓ Save Page</button><button class="btn btn-ghost" data-sec="pages">Cancel</button></div>' +
+    '</div>' + esb();
+  bindSB();
+  document.getElementById('savePageBtn').addEventListener('click', function() {
+    var n = document.getElementById('cp-name'); if (!n || !n.value.trim()) { showToast('Name required.', 'error'); return; }
+    var d = getData(); editPage.name = n.value.trim(); editPage.slug = slg(editPage.name);
+    var be = document.getElementById('cp-body'); editPage.body = be ? be.innerHTML : '';
+    var idx = -1; for (var i = 0; i < d.customPages.length; i++) { if (d.customPages[i].id === editPage.id) { idx = i; break; } }
+    if (idx >= 0) d.customPages[idx] = editPage; else d.customPages.push(editPage);
+    saveData(d); _data = d; showToast('Page saved! ❄'); section = 'pages'; editPage = null; render();
+  });
+}
+
+function renderMembers() {
+  var d = getData(); var html = '';
+  for (var i = 0; i < d.users.length; i++) {
+    var u = d.users[i];
+    html += '<div class="item-row"><div class="item-info"><div class="item-name">' + esc(u.username) + '</div><div class="item-sub">Joined ' + fmtD(u.createdAt) + (u.isGoogle ? ' · Google' : '') + '</div></div><span class="ibadge ib-us">Member</span><div class="item-actions"><button class="ib del" data-du="' + u.id + '">✕ Remove</button></div></div>';
+  }
+  document.getElementById('main').innerHTML = sb() +
+    '<div class="manage-wrap"><h2>Members</h2><div class="items-list">' + (html || '<p style="color:var(--muted);font-size:.84rem">No registered members yet.</p>') + '</div></div>' + esb();
+  bindSB(); bindItemEvents();
+}
+
+function renderSettings() {
+  var d = getData();
+  document.getElementById('main').innerHTML = sb() +
+    '<div class="manage-wrap"><h2>Settings</h2>' +
+    '<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:1.75rem;margin-bottom:1.25rem;backdrop-filter:blur(10px)">' +
+    '<h3 style="font-family:\'Cormorant Garamond\',serif;font-size:1.3rem;color:var(--white);margin-bottom:1.25rem">Blog Identity</h3>' +
+    '<div class="grid2"><div class="fg"><label class="fl">Blog Name</label><input class="fi" id="s-name" value="' + esc(d.blogName || '') + '"></div><div class="fg"><label class="fl">Coach Title</label><input class="fi" id="s-ctitle" value="' + esc(d.coachTitle || '') + '"></div></div>' +
+    '<div class="fg"><label class="fl">Tagline</label><input class="fi" id="s-tag" value="' + esc(d.tagline || '') + '"></div>' +
+    '<div class="fg"><label class="fl">Hero Quote</label><input class="fi" id="s-quote" value="' + esc(d.heroQuote || '') + '"></div>' +
+    '<div class="fg"><label class="fl">WhatsApp Group Link</label><input class="fi" id="s-wa" value="' + esc(d.whatsappLink || '') + '" placeholder="https://wa.me/..."></div>' +
+    '<button class="btn btn-gold" id="saveSettingsBtn" style="margin-top:.5rem">✓ Save Settings</button>' +
+    '</div>' +
+    '<div style="background:var(--card);border:1px solid rgba(200,80,80,.2);border-radius:8px;padding:1.75rem;backdrop-filter:blur(10px)">' +
+    '<h3 style="font-family:\'Cormorant Garamond\',serif;font-size:1.2rem;color:var(--white);margin-bottom:1rem">Danger Zone</h3>' +
+    '<div style="display:flex;gap:.75rem;flex-wrap:wrap">' +
+    '<button class="btn btn-danger" id="clearPostsBtn" style="font-size:.75rem">Delete All Posts</button>' +
+    '<button class="btn btn-danger" id="clearUsersBtn" style="font-size:.75rem">Delete All Members</button>' +
+    '<button class="btn btn-danger" id="resetBtn" style="font-size:.75rem">Full Reset</button>' +
+    '</div></div></div>' + esb();
+  bindSB();
+  document.getElementById('saveSettingsBtn').addEventListener('click', function() {
+    var d2 = getData();
+    d2.blogName = document.getElementById('s-name').value.trim() || 'On Ice';
+    d2.coachTitle = document.getElementById('s-ctitle').value.trim() || 'Head Coach';
+    d2.tagline = document.getElementById('s-tag').value.trim() || '';
+    d2.heroQuote = document.getElementById('s-quote').value.trim() || '';
+    d2.whatsappLink = document.getElementById('s-wa').value.trim() || '';
+    saveData(d2); _data = d2; showToast('Settings saved! ❄'); render();
+  });
+  document.getElementById('clearPostsBtn').addEventListener('click', function() { if (!confirm('Delete ALL posts?')) return; var d2 = getData(); d2.posts = []; saveData(d2); _data = d2; showToast('All posts deleted.'); render(); });
+  document.getElementById('clearUsersBtn').addEventListener('click', function() { if (!confirm('Remove ALL members?')) return; var d2 = getData(); d2.users = []; saveData(d2); _data = d2; showToast('All members removed.'); render(); });
+  document.getElementById('resetBtn').addEventListener('click', function() { if (!confirm('FULL RESET — cannot be undone?')) return; localStorage.removeItem(SK); clearSess(); _sess = null; _data = null; window.location.reload(); });
+}
+
+function bindItemEvents() {
+  document.querySelectorAll('[data-ep]').forEach(function(el) {
+    el.addEventListener('click', function() {
+      var d = getData(); var pid = el.dataset.ep;
+      for (var i = 0; i < d.posts.length; i++) { if (d.posts[i].id === pid) { editPost = JSON.parse(JSON.stringify(d.posts[i])); section = 'editPost'; render(); return; } }
+    });
+  });
+  document.querySelectorAll('[data-dp]').forEach(function(el) {
+    el.addEventListener('click', function() {
+      if (!confirm('Delete this post?')) return;
+      var d = getData(); d.posts = d.posts.filter(function(x) { return x.id !== el.dataset.dp; });
+      saveData(d); _data = d; showToast('Post deleted.'); render();
+    });
+  });
+  document.querySelectorAll('[data-et]').forEach(function(el) {
+    el.addEventListener('click', function() {
+      var d = getData(); var tid = el.dataset.et;
+      for (var i = 0; i < (d.techniques || []).length; i++) { if (d.techniques[i].id === tid) { editTech = JSON.parse(JSON.stringify(d.techniques[i])); section = 'editTech'; render(); return; } }
+    });
+  });
+  document.querySelectorAll('[data-dt]').forEach(function(el) {
+    el.addEventListener('click', function() {
+      if (!confirm('Delete this technique?')) return;
+      var d = getData(); d.techniques = (d.techniques || []).filter(function(x) { return x.id !== el.dataset.dt; });
+      saveData(d); _data = d; showToast('Technique deleted.'); render();
+    });
+  });
+  document.querySelectorAll('[data-ecp]').forEach(function(el) {
+    el.addEventListener('click', function() {
+      var d = getData(); var pid = el.dataset.ecp;
+      for (var i = 0; i < d.customPages.length; i++) { if (d.customPages[i].id === pid) { editPage = JSON.parse(JSON.stringify(d.customPages[i])); section = 'editPage'; render(); return; } }
+    });
+  });
+  document.querySelectorAll('[data-dcp]').forEach(function(el) {
+    el.addEventListener('click', function() {
+      if (!confirm('Delete this page?')) return;
+      var d = getData(); d.customPages = d.customPages.filter(function(x) { return x.id !== el.dataset.dcp; });
+      saveData(d); _data = d; showToast('Page deleted.'); render();
+    });
+  });
+  document.querySelectorAll('[data-du]').forEach(function(el) {
+    el.addEventListener('click', function() {
+      if (!confirm('Remove this member?')) return;
+      var d = getData(); d.users = d.users.filter(function(u) { return u.id !== el.dataset.du; });
+      saveData(d); _data = d; showToast('Member removed.'); renderMembers();
+    });
+  });
+}
+
+window.addEventListener('DOMContentLoaded', function() {
+  initSnowflakes();
+  parseURL();
+  render();
+});
+</script>
+</body>
+</html>

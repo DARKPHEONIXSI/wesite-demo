@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>Profile — On Ice</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="flakes"></div>
+<div id="nav-slot"></div>
+<div id="main" style="position:relative;z-index:1"></div>
+<div id="footer-slot"></div>
+<div id="modal-slot"></div>
+
+<script src="shared.js"></script>
+<script>
+function render() {
+  var s = getSess();
+  if (!s) {
+    document.getElementById('main').innerHTML =
+      '<div class="profile-wrap page-enter" style="text-align:center;padding-top:4rem">' +
+      '<p style="font-family:\'Cormorant Garamond\',serif;font-size:1.8rem;color:var(--white);margin-bottom:.75rem">You are not signed in</p>' +
+      '<p style="color:var(--muted);margin-bottom:1.5rem">Sign in to access your profile.</p>' +
+      '<button class="btn btn-glow" id="signInBtn">Sign In</button>' +
+      '</div>';
+    document.getElementById('signInBtn').addEventListener('click', function() {
+      openLoginModal('login', function() { _sess = null; render(); document.getElementById('nav-slot').innerHTML = buildNav(''); bindNav(); });
+    });
+    return;
+  }
+  var avCls = s.role === 'admin' ? 'pav-admin' : s.role === 'google' ? 'pav-google' : 'pav-user';
+  var init = s.role === 'google' ? 'G' : s.username[0].toUpperCase();
+  var rl = s.role === 'admin' ? 'rp-a' : s.role === 'google' ? 'rp-g' : 'rp-u';
+  var rlLabel = s.role === 'admin' ? 'Coach / Admin' : s.role === 'google' ? 'Google Member' : 'Member';
+
+  var pwSection = '';
+  if (s.role !== 'google' && s.role !== 'admin') {
+    pwSection = '<div style="background:var(--card);border:1px solid var(--border);border-radius:8px;padding:1.5rem;margin-top:1.25rem;backdrop-filter:blur(10px)">' +
+      '<h3 style="font-family:\'Cormorant Garamond\',serif;font-size:1.2rem;font-weight:600;color:var(--white);margin-bottom:1rem">Change Password</h3>' +
+      '<div class="fg"><label class="fl">Current Password</label><input class="fi" type="password" id="currPw" placeholder="••••••••"></div>' +
+      '<div class="grid2"><div class="fg"><label class="fl">New Password</label><input class="fi" type="password" id="newPw" placeholder="Min. 6 chars"></div>' +
+      '<div class="fg"><label class="fl">Confirm New</label><input class="fi" type="password" id="newPw2" placeholder="Repeat"></div></div>' +
+      '<button class="btn btn-ice" id="changePwBtn">Update Password</button>' +
+      '</div>';
+  }
+
+  document.getElementById('main').innerHTML =
+    '<div class="profile-wrap page-enter">' +
+    '<div class="profile-card">' +
+    '<div class="profile-av ' + avCls + '">' + init + '</div>' +
+    '<div class="profile-name">' + esc(s.username) + '</div>' +
+    '<span class="rpill ' + rl + '" style="font-size:.68rem;padding:.2rem .65rem">' + rlLabel + '</span>' +
+    '<p style="font-size:.82rem;color:var(--muted);margin-top:1rem">Member since: ' + (s.id ? new Date().getFullYear() : '—') + '</p>' +
+    '</div>' +
+    pwSection +
+    '<div style="display:flex;gap:.75rem;margin-top:1.5rem;padding-top:1.5rem;border-top:1px solid var(--border)">' +
+    '<a href="index.html" class="btn btn-ghost">← Back to Blog</a>' +
+    '<button class="btn btn-danger" id="logoutBtn2">Logout</button>' +
+    '</div></div>';
+
+  document.getElementById('logoutBtn2').addEventListener('click', function() { clearSess(); _sess = null; window.location.href = 'index.html'; });
+  var cpBtn = document.getElementById('changePwBtn');
+  if (cpBtn) {
+    cpBtn.addEventListener('click', function() {
+      var d = getData();
+      var curr = document.getElementById('currPw').value;
+      var nw = document.getElementById('newPw').value;
+      var nw2 = document.getElementById('newPw2').value;
+      var user = null; for (var i = 0; i < d.users.length; i++) { if (d.users[i].id === s.id) { user = d.users[i]; break; } }
+      if (!user || user.password !== hashPw(curr)) { showToast('Current password is incorrect.', 'error'); return; }
+      if (!nw || nw.length < 6) { showToast('New password must be 6+ chars.', 'error'); return; }
+      if (nw !== nw2) { showToast('Passwords do not match.', 'error'); return; }
+      user.password = hashPw(nw); saveData(d); _data = d;
+      showToast('Password updated! ❄');
+      document.getElementById('currPw').value = ''; document.getElementById('newPw').value = ''; document.getElementById('newPw2').value = '';
+    });
+  }
+}
+function bindNav() {
+  bindGlobalNav(function(m) { openLoginModal(m, function() { _sess = null; document.getElementById('nav-slot').innerHTML = buildNav(''); bindNav(); render(); }); });
+}
+window.addEventListener('DOMContentLoaded', function() {
+  initSnowflakes();
+  document.getElementById('nav-slot').innerHTML = buildNav('');
+  document.getElementById('footer-slot').innerHTML = buildFooter();
+  bindNav(); render();
+});
+</script>
+</body>
+</html>

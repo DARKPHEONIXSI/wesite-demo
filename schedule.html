@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>Schedule — On Ice</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="flakes"></div>
+<div id="nav-slot"></div>
+
+<div style="position:relative;z-index:1">
+  <div class="schedule-wrap page-enter">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:2.5rem;padding-bottom:1rem;border-bottom:1px solid var(--border)">
+      <div>
+        <h1 style="font-family:'Cormorant Garamond',serif;font-size:2.5rem;font-weight:600;color:var(--white);margin-bottom:.35rem">
+          <span style="color:var(--gold)">◈</span> Schedule
+        </h1>
+        <p style="font-size:.88rem;color:var(--muted)" id="todayLabel">Loading…</p>
+      </div>
+      <div id="adminBar" style="display:none">
+        <a href="admin.html?sec=schedule" class="btn btn-gold">✎ Edit Schedule</a>
+      </div>
+    </div>
+    <div class="schedule-grid" id="scheduleGrid"></div>
+    <div style="margin-top:2.5rem;padding:1.25rem;background:rgba(232,184,75,.06);border:1px solid rgba(232,184,75,.18);border-radius:8px">
+      <p style="font-size:.85rem;color:var(--muted);line-height:1.7">
+        <strong style="color:var(--gold)">Private Lessons</strong> — Available by appointment. Contact directly to book your slot.
+        All sessions at the home rink unless otherwise noted. Schedule is updated regularly by the coach.
+      </p>
+    </div>
+  </div>
+</div>
+
+<div id="footer-slot"></div>
+<div id="modal-slot"></div>
+
+<script src="shared.js"></script>
+<script>
+var ORDERED = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+
+function render() {
+  var d = getData();
+  var schedule = d.schedule || [];
+  var todayName = DAYS[new Date().getDay()]; // DAYS is from shared.js (Sunday=0)
+  var todayEl = document.getElementById('todayLabel');
+  if (todayEl) todayEl.textContent = 'Today is ' + todayName + ' · ' + new Date().toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'});
+  if (isAdmin()) document.getElementById('adminBar').style.display = 'block';
+
+  // Build a map for easy lookup
+  var schedMap = {};
+  for (var i = 0; i < schedule.length; i++) schedMap[schedule[i].day] = schedule[i].entries || [];
+
+  var html = '';
+  for (var j = 0; j < ORDERED.length; j++) {
+    var dayName = ORDERED[j];
+    var entries = schedMap[dayName] || [];
+    var isToday = dayName === todayName;
+
+    var entriesHTML = '';
+    if (!entries.length) {
+      entriesHTML = '<div class="no-session">No session</div>';
+    } else {
+      for (var k = 0; k < entries.length; k++) {
+        var e = entries[k];
+        entriesHTML += '<div class="schedule-entry">' +
+          '<div class="entry-time">' + esc(e.time || '') + '</div>' +
+          '<div class="entry-activity">' + esc(e.activity || '') + '</div>' +
+          (e.notes ? '<div class="entry-notes">' + esc(e.notes) + '</div>' : '') +
+          '</div>';
+      }
+    }
+
+    html += '<div class="day-card' + (isToday ? ' today' : '') + '">' +
+      '<div class="day-name">' + dayName.toUpperCase() + (isToday ? '<span class="today-badge">TODAY</span>' : '') + '</div>' +
+      entriesHTML + '</div>';
+  }
+  document.getElementById('scheduleGrid').innerHTML = html;
+  animateCards('.day-card');
+}
+
+function bindNav() {
+  bindGlobalNav(function(m) {
+    openLoginModal(m, function() { _sess = null; document.getElementById('nav-slot').innerHTML = buildNav('sched'); bindNav(); render(); });
+  });
+}
+
+window.addEventListener('DOMContentLoaded', function() {
+  initSnowflakes();
+  document.getElementById('nav-slot').innerHTML = buildNav('sched');
+  document.getElementById('footer-slot').innerHTML = buildFooter();
+  bindNav();
+  render();
+});
+</script>
+</body>
+</html>

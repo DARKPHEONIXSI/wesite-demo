@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>Page — On Ice</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="flakes"></div>
+<div id="nav-slot"></div>
+<div id="main" style="position:relative;z-index:1"></div>
+<div id="footer-slot"></div>
+<div id="modal-slot"></div>
+
+<script src="shared.js"></script>
+<script>
+var pageId = new URLSearchParams(window.location.search).get('id');
+
+function render() {
+  var d = getData();
+  var p = null;
+  for (var i = 0; i < d.customPages.length; i++) {
+    if (d.customPages[i].id === pageId) { p = d.customPages[i]; break; }
+  }
+  if (!p) {
+    document.getElementById('main').innerHTML = '<div class="page-view page-enter"><a class="back-link" href="index.html">← Back to Blog</a><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:2rem;color:var(--white);margin-top:2rem">Page Not Found</h2></div>';
+    return;
+  }
+  document.title = p.name + ' — On Ice';
+  var adminBar = isAdmin()
+    ? '<div style="display:flex;gap:.75rem;margin-top:2rem;padding-top:1.5rem;border-top:1px solid var(--border)">' +
+      '<a href="admin.html?editpage=' + p.id + '" class="btn btn-ice">✎ Edit Page</a>' +
+      '<button class="btn btn-danger" id="delPageBtn">✕ Delete</button></div>'
+    : '';
+  document.getElementById('main').innerHTML =
+    '<div class="page-view page-enter">' +
+    '<a class="back-link" href="index.html">← Back to Blog</a>' +
+    '<h1 class="page-h1">⛸ ' + esc(p.name) + '</h1>' +
+    '<div class="page-body">' + p.body + '</div>' +
+    adminBar + '</div>';
+  var db = document.getElementById('delPageBtn');
+  if (db) db.addEventListener('click', function() {
+    if (!confirm('Delete "' + p.name + '"?')) return;
+    d.customPages = d.customPages.filter(function(x) { return x.id !== pageId; });
+    saveData(d); _data = d; window.location.href = 'index.html';
+  });
+}
+function bindNav() {
+  bindGlobalNav(function(m) { openLoginModal(m, function() { _sess = null; document.getElementById('nav-slot').innerHTML = buildNav('cp:' + pageId); bindNav(); render(); }); });
+}
+window.addEventListener('DOMContentLoaded', function() {
+  initSnowflakes();
+  if (!pageId) { window.location.href = 'index.html'; return; }
+  document.getElementById('nav-slot').innerHTML = buildNav('cp:' + pageId);
+  document.getElementById('footer-slot').innerHTML = buildFooter();
+  bindNav(); render();
+});
+</script>
+</body>
+</html>

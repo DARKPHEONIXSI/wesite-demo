@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>Techniques — On Ice</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="flakes"></div>
+<div id="nav-slot"></div>
+
+<div style="position:relative;z-index:1">
+  <div class="page-view page-enter">
+    <h1 class="page-h1" style="border-color:var(--teal)">
+      <span style="color:var(--teal)">◈</span> Techniques
+    </h1>
+    <p style="font-size:1rem;color:var(--soft);margin-bottom:2.5rem;line-height:1.8;max-width:600px">
+      Detailed guides on jumps, spins, and skating fundamentals. Click any card to expand the full breakdown.
+    </p>
+    <div class="tech-grid" id="techGrid">
+      <div class="empty-state" style="grid-column:1/-1"><h3>❄ Loading…</h3></div>
+    </div>
+
+    <!-- Admin controls -->
+    <div id="adminBar" style="display:none;margin-top:3rem;padding-top:2rem;border-top:1px solid var(--border)">
+      <a href="admin.html?sec=techniques" class="btn btn-teal">✎ Manage Techniques in Admin</a>
+    </div>
+  </div>
+</div>
+
+<div id="footer-slot"></div>
+<div id="modal-slot"></div>
+
+<script src="shared.js"></script>
+<script>
+var expandedId = null;
+
+function render() {
+  var d = getData();
+  var techs = d.techniques || [];
+
+  if (isAdmin()) document.getElementById('adminBar').style.display = 'block';
+
+  if (!techs.length) {
+    document.getElementById('techGrid').innerHTML = '<div class="empty-state" style="grid-column:1/-1"><h3>❄ No Techniques Yet</h3><p>The coach will add technique guides soon.</p></div>';
+    return;
+  }
+
+  var html = '';
+  for (var i = 0; i < techs.length; i++) {
+    var t = techs[i];
+    var isOpen = expandedId === t.id;
+    html += '<div class="tech-card" data-tid="' + t.id + '">' +
+      '<span class="tech-icon">' + (t.icon || '⛸') + '</span>' +
+      '<div class="tech-title">' + esc(t.title) + '</div>' +
+      '<div class="tech-excerpt">' + esc(t.excerpt || '') + '</div>' +
+      '<div class="tech-body' + (isOpen ? ' open' : '') + '" id="tbody-' + t.id + '">' + (t.body || '') + '</div>' +
+      '<span class="tech-toggle" data-tid="' + t.id + '">' + (isOpen ? '▲ Show Less' : '▼ Read Full Breakdown') + '</span>' +
+      '</div>';
+  }
+  document.getElementById('techGrid').innerHTML = html;
+  animateCards('.tech-card');
+  bindTechEvents();
+}
+
+function bindTechEvents() {
+  document.querySelectorAll('.tech-toggle').forEach(function(el) {
+    el.addEventListener('click', function(e) {
+      e.stopPropagation();
+      var tid = el.dataset.tid;
+      expandedId = expandedId === tid ? null : tid;
+      render();
+    });
+  });
+  document.querySelectorAll('.tech-card').forEach(function(card) {
+    card.addEventListener('click', function() {
+      var tid = card.dataset.tid;
+      expandedId = expandedId === tid ? null : tid;
+      render();
+    });
+  });
+}
+
+function bindNav() {
+  bindGlobalNav(function(m) {
+    openLoginModal(m, function() { _sess = null; document.getElementById('nav-slot').innerHTML = buildNav('tech'); bindNav(); render(); });
+  });
+}
+
+window.addEventListener('DOMContentLoaded', function() {
+  initSnowflakes();
+  document.getElementById('nav-slot').innerHTML = buildNav('tech');
+  document.getElementById('footer-slot').innerHTML = buildFooter();
+  bindNav();
+  render();
+});
+</script>
+</body>
+</html>

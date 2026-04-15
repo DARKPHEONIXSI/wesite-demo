@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>On Ice — Skating Blog</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="flakes"></div>
+<div id="nav-slot"></div>
+
+<div style="position:relative;z-index:1">
+  <!-- HERO -->
+  <div class="hero hero-enter" id="hero">
+    <div class="hero-deco deco-tl">⛸</div>
+    <div class="hero-deco deco-br">❄</div>
+    <div class="hero-label">Skating Coaching Blog</div>
+    <h1 class="hero-title" id="heroTitle">On Ice</h1>
+    <p class="hero-tagline" id="heroTagline"></p>
+    <p class="hero-quote" id="heroQuote"></p>
+    <div class="hero-actions">
+      <button class="btn btn-glow" id="scrollBtn">Read the Blog ↓</button>
+      <a class="btn btn-whatsapp" id="waBtn" href="#" target="_blank" rel="noopener">
+        <svg width="16" height="16" viewBox="0 0 32 32" fill="currentColor"><path d="M16 0C7.163 0 0 7.163 0 16c0 2.822.736 5.476 2.027 7.788L0 32l8.418-2.004A15.93 15.93 0 0 0 16 32c8.837 0 16-7.163 16-16S24.837 0 16 0zm0 29.333a13.29 13.29 0 0 1-6.791-1.86l-.487-.289-5 1.19 1.212-4.863-.318-.5A13.29 13.29 0 0 1 2.667 16C2.667 8.636 8.636 2.667 16 2.667S29.333 8.636 29.333 16 23.364 29.333 16 29.333zm7.298-9.953c-.4-.2-2.363-1.167-2.729-1.3-.366-.133-.632-.2-.898.2-.266.4-1.031 1.3-1.264 1.567-.233.267-.466.3-.866.1-.4-.2-1.689-.623-3.217-1.985-1.188-1.061-1.99-2.372-2.223-2.772-.233-.4-.025-.616.175-.815.18-.18.4-.466.6-.7.2-.233.267-.4.4-.666.133-.267.067-.5-.033-.7-.1-.2-.898-2.167-1.231-2.967-.324-.78-.653-.674-.898-.686-.233-.012-.499-.015-.765-.015-.266 0-.7.1-1.066.5-.366.4-1.398 1.367-1.398 3.333s1.432 3.867 1.632 4.133c.2.267 2.82 4.3 6.826 6.033.954.411 1.699.657 2.28.841.958.304 1.83.261 2.52.158.769-.114 2.363-.965 2.696-1.898.333-.933.333-1.733.233-1.9-.1-.167-.366-.267-.766-.467z"/></svg>
+        Join WhatsApp Group
+      </a>
+    </div>
+  </div>
+
+  <!-- POSTS -->
+  <div class="posts-wrap page-enter" id="postsWrap">
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input class="search-input" id="searchInput" placeholder="Search posts…">
+    </div>
+    <div class="sec-head">
+      <h2 class="sec-title">❄ From the Rink</h2>
+      <span class="sec-count" id="postCount"></span>
+    </div>
+    <div class="posts-grid" id="postsGrid"></div>
+  </div>
+</div>
+
+<div id="footer-slot"></div>
+<div id="modal-slot"></div>
+
+<script src="shared.js"></script>
+<script>
+var searchQ = '';
+
+function renderHero() {
+  var d = getData();
+  var t = document.getElementById('heroTitle');
+  var tl = document.getElementById('heroTagline');
+  var q = document.getElementById('heroQuote');
+  var wa = document.getElementById('waBtn');
+  if (t) t.textContent = d.blogName || 'On Ice';
+  if (tl) tl.textContent = d.tagline || '';
+  if (q) q.textContent = '"' + (d.heroQuote || '') + '"';
+  if (wa && d.whatsappLink) wa.href = d.whatsappLink;
+  // Show/hide WhatsApp button
+  if (wa) wa.style.display = (d.whatsappLink && d.whatsappLink !== 'https://wa.me/') ? 'inline-flex' : 'none';
+}
+
+function renderPosts() {
+  var d = getData();
+  var posts = d.posts.slice().reverse();
+  if (searchQ) {
+    var q = searchQ.toLowerCase();
+    posts = posts.filter(function(p) { return p.title.toLowerCase().indexOf(q) >= 0 || strip(p.body).toLowerCase().indexOf(q) >= 0; });
+  }
+  document.getElementById('postCount').textContent = posts.length + ' of ' + d.posts.length + ' posts';
+  if (!posts.length) {
+    document.getElementById('postsGrid').innerHTML = '<div class="empty-state"><h3>❄ No Posts Found</h3><p>Try a different search term.</p></div>';
+    return;
+  }
+  var html = '';
+  for (var i = 0; i < posts.length; i++) {
+    var p = posts[i];
+    var exc = p.excerpt || strip(p.body).slice(0, 130) + '…';
+    html += '<a class="post-card" href="post.html?id=' + p.id + '">' +
+      (p.pinned ? '<div class="pinned-flag">Featured</div>' : '') +
+      '<div class="card-date-top">' + fmtD(p.date) + '</div>' +
+      '<div class="card-title">' + esc(p.title) + '</div>' +
+      '<div class="card-excerpt">' + esc(exc) + '</div>' +
+      '<div class="card-footer"><span class="card-footer-date">' + fmtD(p.date) + '</span>' +
+      '<span>⏱ ' + (p.readTime || 4) + ' min read</span></div>' +
+      '</a>';
+  }
+  document.getElementById('postsGrid').innerHTML = html;
+  animateCards('.post-card');
+}
+
+function onLoginSuccess() {
+  _sess = null;
+  document.getElementById('nav-slot').innerHTML = buildNav('home');
+  bindNav();
+  renderHero();
+}
+
+function bindNav() {
+  bindGlobalNav(function(m) { openLoginModal(m, onLoginSuccess); });
+}
+
+window.addEventListener('DOMContentLoaded', function() {
+  initSnowflakes();
+  document.getElementById('nav-slot').innerHTML = buildNav('home');
+  document.getElementById('footer-slot').innerHTML = buildFooter();
+  bindNav();
+  renderHero();
+  renderPosts();
+
+  document.getElementById('scrollBtn').addEventListener('click', function() {
+    document.getElementById('postsWrap').scrollIntoView({ behavior: 'smooth' });
+  });
+
+  document.getElementById('searchInput').addEventListener('input', function() {
+    searchQ = this.value;
+    renderPosts();
+  });
+
+  // Show join button only when not logged in
+  var d = getData();
+  var joinBtn = document.querySelector('.btn-whatsapp');
+  if (joinBtn) {
+    if (!d.whatsappLink || d.whatsappLink === 'https://wa.me/') joinBtn.style.display = 'none';
+  }
+});
+</script>
+</body>
+</html>

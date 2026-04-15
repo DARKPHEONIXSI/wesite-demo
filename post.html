@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>Post — On Ice</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="flakes"></div>
+<div id="nav-slot"></div>
+<div id="main" style="position:relative;z-index:1"></div>
+<div id="footer-slot"></div>
+<div id="modal-slot"></div>
+
+<script src="shared.js"></script>
+<script>
+var postId = new URLSearchParams(window.location.search).get('id');
+
+function render() {
+  var d = getData();
+  var p = null;
+  for (var i = 0; i < d.posts.length; i++) { if (d.posts[i].id === postId) { p = d.posts[i]; break; } }
+
+  if (!p) {
+    document.getElementById('main').innerHTML = '<div class="post-view page-enter"><a class="back-link" href="index.html">← Back to Blog</a><h2 style="font-family:\'Cormorant Garamond\',serif;font-size:2rem;color:var(--white);margin-top:2rem">Post Not Found</h2></div>';
+    return;
+  }
+
+  document.title = p.title + ' — On Ice';
+
+  // Related posts (different id, random 3)
+  var related = [];
+  for (var r = 0; r < d.posts.length; r++) {
+    if (d.posts[r].id !== p.id) related.push(d.posts[r]);
+    if (related.length === 3) break;
+  }
+  var relCards = '';
+  for (var ri = 0; ri < related.length; ri++) {
+    relCards += '<a class="related-card" href="post.html?id=' + related[ri].id + '">' +
+      '<div style="font-family:\'Space Mono\',monospace;font-size:.55rem;letter-spacing:.1em;text-transform:uppercase;color:var(--teal);margin-bottom:.3rem">' + fmtD(related[ri].date) + '</div>' +
+      '<div class="related-card-title">' + esc(related[ri].title) + '</div></a>';
+  }
+  var relHTML = related.length ? '<div class="related-sec"><div class="related-title">More from the Rink</div><div class="related-grid">' + relCards + '</div></div>' : '';
+
+  var adminBar = isAdmin()
+    ? '<div style="display:flex;gap:.75rem;margin-top:3rem;padding-top:2rem;border-top:1px solid var(--border)">' +
+      '<a href="admin.html?edit=' + p.id + '" class="btn btn-ice">✎ Edit Post</a>' +
+      '<button class="btn btn-danger" id="deleteBtn">✕ Delete Post</button></div>'
+    : '';
+
+  document.getElementById('main').innerHTML =
+    '<div class="post-view page-enter">' +
+    '<a class="back-link" href="index.html">← Back to Blog</a>' +
+    '<span class="post-date-tag">' + fmtD(p.date) + '</span>' +
+    '<h1 class="post-h1">' + esc(p.title) + '</h1>' +
+    '<div class="post-meta"><span class="post-meta-auth">⛸ ' + esc(p.author || 'The Coach') + '</span>' +
+    '<span>' + fmtD(p.date) + '</span>' +
+    '<span>⏱ ' + (p.readTime || 4) + ' min read</span></div>' +
+    '<div class="post-body">' + p.body + '</div>' +
+    adminBar +
+    '<div class="share-bar"><span class="share-lbl">Share</span>' +
+    '<button class="share-btn" id="copyBtn">Copy Link</button>' +
+    '<button class="share-btn" id="shareXBtn">Post on X</button></div>' +
+    relHTML + '</div>';
+
+  // Delete
+  var db = document.getElementById('deleteBtn');
+  if (db) db.addEventListener('click', function() {
+    if (!confirm('Delete "' + p.title + '"?')) return;
+    d.posts = d.posts.filter(function(x) { return x.id !== postId; });
+    saveData(d); _data = d;
+    window.location.href = 'index.html';
+  });
+
+  // Share
+  document.getElementById('copyBtn').addEventListener('click', function() {
+    if (navigator.clipboard) navigator.clipboard.writeText(window.location.href).then(function() { showToast('Link copied!'); });
+  });
+  document.getElementById('shareXBtn').addEventListener('click', function() {
+    window.open('https://x.com/intent/tweet?text=' + encodeURIComponent(p.title + ' ' + window.location.href), '_blank');
+  });
+}
+
+function bindNav() {
+  bindGlobalNav(function(m) {
+    openLoginModal(m, function() { _sess = null; document.getElementById('nav-slot').innerHTML = buildNav(''); bindNav(); render(); });
+  });
+}
+
+window.addEventListener('DOMContentLoaded', function() {
+  initSnowflakes();
+  if (!postId) { window.location.href = 'index.html'; return; }
+  document.getElementById('nav-slot').innerHTML = buildNav('');
+  document.getElementById('footer-slot').innerHTML = buildFooter();
+  bindNav();
+  render();
+});
+</script>
+</body>
+</html>
